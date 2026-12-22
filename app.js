@@ -78,7 +78,7 @@ async function load() {
   $('#dataTime').textContent = tFull(META.data_time);
   $('#pubTime').textContent = 'ปรับปรุง ' + tShort(META.generated_at);
   document.title = META.site_title || document.title;
-  $('#foot').innerHTML = `${esc(META.org_name)} ${esc(META.org_sub)} · ${esc(META.notice || '')} · ระบบเผยแพร่ v${esc(META.version)}`;
+  $('#foot').innerHTML = `${esc(META.org_name)} ${esc(META.org_sub).replace('\n', ' · ')} · ${esc(META.notice || '')} · ระบบเผยแพร่ v${esc(META.version)}`;
   return true;
 }
 

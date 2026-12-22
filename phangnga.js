@@ -205,7 +205,7 @@ const PHANGNGA = (() => {
     const live = raw.live || {};
     const noTele = !live.tele && !raw.tele ? 'สถานีของระบบ telerid จึงยังไม่แสดง · ' : '';
     const snapNote = !live.tele || !live.wm ? `ขณะนี้เชื่อมต่อแหล่งข้อมูลสด${!live.tele && !live.wm ? 'ไม่ได้' : !live.tele ? ' telerid ไม่ได้' : ' Water-Monitoring ไม่ได้'} จึงแสดงข้อมูลตัวอย่างที่บันทึกไว้${window.PHANGNGA_SNAP ? ' ณ ' + tFull(window.PHANGNGA_SNAP.at) : ''} · ` : '';
-    const meta = { generated_at: raw.at, data_time, rain_day_end: day0(data_time || raw.at), version: 'phangnga-1.2', org_name: 'โครงการชลประทานพังงา', org_sub: 'ศูนย์อุทกวิทยาชลประทานภาคใต้ สำนักบริหารจัดการน้ำและอุทกวิทยา กรมชลประทาน',
+    const meta = { generated_at: raw.at, data_time, rain_day_end: day0(data_time || raw.at), version: 'phangnga-1.3', org_name: 'โครงการชลประทานพังงา', org_sub: 'สำนักงานชลประทานที่ 15 กรมชลประทาน\nแหล่งข้อมูล : ศูนย์อุทกวิทยาชลประทานภาคใต้ สำนักบริหารจัดการน้ำและอุทกวิทยา กรมชลประทาน',
       site_title: 'สถานการณ์น้ำจังหวัดพังงา โครงการชลประทานพังงา', notice: snapNote + noTele + 'ข้อมูลจากระบบโทรมาตรเป็นข้อมูลเบื้องต้นที่ยังไม่ผ่านการตรวจสอบ อาจคลาดเคลื่อนได้', stale_hours: 3, lost_hours: 24, series_days: 15,
       counts, off_counts, n_stations: ST.length, n_rain: ST.filter(s => s.rain).length, show_nodata: true, poll_sec: 120, alerts: [], center_note: null, interval_min: 15, live };
     // ฝนราย 15 นาที 24 ชม. ล่าสุด (96 ช่อง) ทุกสถานีให้สิ้นสุดเวลาเดียวกัน
@@ -269,7 +269,7 @@ const PHANGNGA = (() => {
   function about() {
     const en = LANG === 'en', tel = 'https://telerid.rid.go.th/', wmu = 'https://hydro8rid.github.io/Water-Monitoring/';
     const th = `<div class="panel about">
-    <h2>เกี่ยวกับเว็บไซต์</h2><p>เว็บไซต์ของโครงการชลประทานพังงา และศูนย์อุทกวิทยาชลประทานภาคใต้ สำนักบริหารจัดการน้ำและอุทกวิทยา กรมชลประทาน แสดงระดับน้ำ ปริมาณน้ำ และฝนจากสถานีโทรมาตรที่ตั้งอยู่ในจังหวัดพังงา</p>
+    <h2>เกี่ยวกับเว็บไซต์</h2><p>เว็บไซต์ของโครงการชลประทานพังงา สำนักงานชลประทานที่ 15 กรมชลประทาน แหล่งข้อมูล : ศูนย์อุทกวิทยาชลประทานภาคใต้ สำนักบริหารจัดการน้ำและอุทกวิทยา กรมชลประทาน แสดงระดับน้ำ ปริมาณน้ำ และฝนจากสถานีโทรมาตรที่ตั้งอยู่ในจังหวัดพังงา</p>
     <h2>แหล่งข้อมูล</h2><p>• สถานีรหัส X: ระดับน้ำ ปริมาณน้ำ ฝน ย้อนหลัง 15 วัน จากชุดข้อมูลของ <a href="${wmu}" target="_blank" rel="noopener">Water-Monitoring</a> ศูนย์อุทกวิทยาชลประทานภาคใต้ เลือกทุกสถานีที่ระบุจังหวัดพังงา<br>
     • สถานีโทรมาตรอื่น: ระดับน้ำและฝนราย 15 นาทีย้อนหลังประมาณ 7 วัน จาก <a href="${tel}" target="_blank" rel="noopener">ระบบโทรมาตร กรมชลประทาน (telerid.rid.go.th)</a> เลือกทุกสถานีที่ระบบระบุจังหวัดพังงา ดึงจากเบราว์เซอร์โดยตรงทุกประมาณ 10 นาที ถ้ารหัสสถานีซ้ำกันใช้ชุด Water-Monitoring<br>
     • ภาพกล้อง CCTV: ภาพนิ่งจากระบบ telerid แสดงในสถานีที่ตรงกันและสถานีที่อยู่จุดเดียวกัน (ห่างกันไม่เกิน 300 ม.) เฉพาะภาพที่เวลาในระบบไม่เกิน 24 ชม.<br>
@@ -282,7 +282,7 @@ const PHANGNGA = (() => {
     <h2>ฝน</h2><p>ฝนรายวันนับตามวันปฏิทิน 00:00–24:00 น. (ระบบ telerid เองสรุปฝนรายวันช่วง 07:00–07:00 น. ตัวเลขจึงอาจต่างจากหน้า telerid) · สีปริมาณฝน 24 ชม. ตามเกณฑ์กรมอุตุนิยมวิทยา: <span class="rc c1">0.1–10.0</span> เล็กน้อย <span class="rc c2">10.1–35.0</span> ปานกลาง <span class="rc c3">35.1–90.0</span> หนัก <span class="rc c4">≥ 90.1</span> หนักมาก · สีความเข้มฝนใช้ชุดสี Universal Blue ของ RainViewer ชุดเดียวกับภาพเรดาร์</p>
     <h2>เวลา</h2><p>เวลาทั้งหมดเป็นเวลาประเทศไทย ข้อมูลล่าสุด ${tFull(META.data_time)} · ปรับปรุงชุดข้อมูล ${tFull(META.generated_at)}</p></div>`;
     const enH = `<div class="panel about">
-    <h2>About this website</h2><p>Website of the Phang Nga Irrigation Project and the Southern Region Irrigation Hydrology Center, Bureau of Water Management and Hydrology, Royal Irrigation Department, showing water level, discharge and rainfall from telemetry stations located in Phang Nga Province.</p>
+    <h2>About this website</h2><p>Website of the Phang Nga Irrigation Project, Regional Irrigation Office 15, Royal Irrigation Department. Data source: Southern Region Irrigation Hydrology Center, Bureau of Water Management and Hydrology, Royal Irrigation Department. It shows water level, discharge and rainfall from telemetry stations located in Phang Nga Province.</p>
     <h2>Data sources</h2><p>• X stations: water level, discharge and rainfall for the last 15 days from the <a href="${wmu}" target="_blank" rel="noopener">Water-Monitoring</a> dataset of the Southern Region Irrigation Hydrology Center, taking every station listed in Phang Nga Province.<br>
     • Other telemetry stations: 15-minute water level and rainfall for about the last 7 days from the <a href="${tel}" target="_blank" rel="noopener">RID telemetry system (telerid.rid.go.th)</a>, taking every station the system lists in Phang Nga Province, read directly by the browser about every 10 minutes. Where a station code appears in both, the Water-Monitoring data are used.<br>
     • CCTV: still images from telerid, shown at the matching station and at stations in the same place (within 300 m), only when the image time in the system is within 24 h.<br>
