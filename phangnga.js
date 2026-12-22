@@ -10,7 +10,7 @@ const PHANGNGA = (() => {
   const WMB = 'https://hydro8rid.github.io/Water-Monitoring/data/';
   const WSB = 'wss://telerid.rid.go.th/ws/';
   const isPN = p => /พังงา/.test(String(p || ''));
-  const BASIN = 'จังหวัดพังงา';
+  const BASIN = 'จังหวัดพังงา', NEAR = 300;
   const STEP = 900e3, H = 3600e3, DAY = 864e5;
   const TSRC = 'ระบบโทรมาตร กรมชลประทาน (telerid)';
   const AMP_EN = { 'เมืองพังงา': 'Mueang Phang Nga', 'เมือง': 'Mueang Phang Nga', 'เกาะยาว': 'Ko Yao', 'กะปง': 'Kapong', 'ตะกั่วทุ่ง': 'Takua Thung', 'ตะกั่วป่า': 'Takua Pa', 'คุระบุรี': 'Khura Buri', 'ทับปุด': 'Thap Put', 'ท้ายเหมือง': 'Thai Mueang' };
@@ -31,8 +31,11 @@ const PHANGNGA = (() => {
   const num = v => { if (v == null || v === '' || v === '-') return null; const x = +v; return isNaN(x) || x <= -9 ? null : Math.round(x * 1000) / 1000; };
   const slim = d => ({ code: d.code, name: d.name, tambon: d.tambon, amphur: d.amphur, province: d.province, x: d.location && d.location.x, y: d.location && d.location.y,
     wl: !!(d.measure && d.measure.wl), r: !!(d.measure && d.measure.r), warn: num(d.water_level_warning), crit: num(d.water_level_critical) });
+  // กล้อง CCTV ของสถานีใน telerid: {path, unixtime} ภาพเปิดได้ทาง https โดยไม่ต้องลงชื่อเข้าใช้
+  const CAMB = 'https://telerid.rid.go.th/restapi/main/camera/';
+  const camOf = c => Object.values(c || {}).filter(x => x && /^[\w\/.-]+$/.test(x.path || '') && !x.path.includes('..')).map(x => [x.path.replace(/^\/+/, ''), +x.unixtime || null]);
   const slimG = v => { v = v || {}; const w = (v.water_level_graph || {})['0'], r = v.rain_graph;
-    return { w: w && w.time ? [w.time, w.value.map(num)] : null, r: r && r.time ? [r.time, r.value.map(num)] : null }; };
+    return { w: w && w.time ? [w.time, w.value.map(num)] : null, r: r && r.time ? [r.time, r.value.map(num)] : null, c: camOf(v.cctv) }; };
   async function fetchTele() {
     const init = await wsGet('public/', 40000);
     const all = (init && init.data) || {}; const tele = {};
@@ -156,9 +159,23 @@ const PHANGNGA = (() => {
     const tl = [];
     const inWM = new Set(out.map(s => s.code));   // รหัสซ้ำกัน: ใช้ชุด Water-Monitoring ซึ่งมีระดับตลิ่งและย้อนหลัง 15 วัน
     if (raw.tele) Object.keys(raw.tele).forEach(id => { const t = raw.tele[id]; if (t && !inWM.has(t.code)) tl.push(teleStation(id, t, (raw.graphs || {})[id], now)); });
-    // แสดงทุกสถานีตามที่กำหนด สถานีที่ไม่มีข้อมูลเข้ามาใน 24 ชม. ขึ้นสถานะขาดการติดต่อ ไม่ซ่อน
+    // สถานีที่ไม่มีข้อมูลเข้ามาใน 24 ชม. ขึ้นสถานะขาดการติดต่อ ยกเว้นสถานีที่ซ้ำจุดกัน (ห่างกันไม่เกิน NEAR เมตร):
+    // ซ่อนสถานี/ตัววัดที่ไม่มีข้อมูล และกลับมาแสดงเองเมื่อมีข้อมูลเข้ามา
+    const all = [...out, ...tl], dist = (a, b) => Math.hypot((a.lat - b.lat) * 111000, (a.lon - b.lon) * 111000 * Math.cos(a.lat * Math.PI / 180));
+    const dup = new Set(all.filter(a => all.some(b => b !== a && dist(a, b) <= NEAR)));
+    const gone = t => t == null || now - t > 24 * H;
+    const keep = s => {
+      if (!dup.has(s)) return true;
+      if (s.has_wl && gone(s.wl_time)) { s.has_wl = false; s.off_wl = null; s.status = 'nodata'; s.wl = null; }
+      if (s.has_rain && gone(s.rain_time)) { s.has_rain = false; s.off_rain = null; s.rain = null; }
+      return s.has_wl || s.has_rain;
+    };
+    // กล้อง CCTV: ผูกกับทุกสถานีที่อยู่จุดเดียวกัน ภาพเก่ากว่า 24 ชม. ไม่แสดง เพื่อไม่ให้เข้าใจผิดว่าเป็นสภาพปัจจุบัน
+    const cams = []; tl.forEach(s => (((raw.graphs || {})[s.tid] || {}).c || []).forEach(([p, t]) => cams.push({ code: s.code, name: s.name, district: s.district, lat: s.lat, lon: s.lon, t: t ? t * 1000 : null, live: !!t && now - t * 1000 <= 24 * H, url: CAMB + p + '?t=' + raw.at })));
+    [out, tl].forEach(l => { const k = l.filter(keep); l.length = 0; l.push(...k); });
     tl.sort((a, b) => { const x = order(a.code), y = order(b.code); return x[0].localeCompare(y[0]) || x[1] - y[1]; });
     out.push(...tl);
+    out.forEach(s => { s.cams = cams.filter(c => c.code === s.code || dist(c, s) <= NEAR); }); cams.forEach(c => { c.at = out.filter(s => s.cams.includes(c)).map(s => s.code); });
     const ST = out.filter(s => !s.map_only);
     // กลุ่ม: สถานี Water-Monitoring ตามลำน้ำ + สถานีโทรมาตรตามอำเภอ
     const groups = [...new Set(out.filter(s => s.wm).map(s => s.subbasin))].map(n => [n, out.filter(s => s.wm && s.subbasin === n).map(s => s.code)]);
@@ -188,7 +205,7 @@ const PHANGNGA = (() => {
     const live = raw.live || {};
     const noTele = !live.tele && !raw.tele ? 'สถานีของระบบ telerid จึงยังไม่แสดง · ' : '';
     const snapNote = !live.tele || !live.wm ? `ขณะนี้เชื่อมต่อแหล่งข้อมูลสด${!live.tele && !live.wm ? 'ไม่ได้' : !live.tele ? ' telerid ไม่ได้' : ' Water-Monitoring ไม่ได้'} จึงแสดงข้อมูลตัวอย่างที่บันทึกไว้${window.PHANGNGA_SNAP ? ' ณ ' + tFull(window.PHANGNGA_SNAP.at) : ''} · ` : '';
-    const meta = { generated_at: raw.at, data_time, rain_day_end: day0(data_time || raw.at), version: 'phangnga-1.0', org_name: 'โครงการชลประทานพังงา', org_sub: 'กรมชลประทาน',
+    const meta = { generated_at: raw.at, data_time, rain_day_end: day0(data_time || raw.at), version: 'phangnga-1.2', org_name: 'โครงการชลประทานพังงา', org_sub: 'ศูนย์อุทกวิทยาชลประทานภาคใต้ สำนักบริหารจัดการน้ำและอุทกวิทยา กรมชลประทาน',
       site_title: 'สถานการณ์น้ำจังหวัดพังงา โครงการชลประทานพังงา', notice: snapNote + noTele + 'ข้อมูลจากระบบโทรมาตรเป็นข้อมูลเบื้องต้นที่ยังไม่ผ่านการตรวจสอบ อาจคลาดเคลื่อนได้', stale_hours: 3, lost_hours: 24, series_days: 15,
       counts, off_counts, n_stations: ST.length, n_rain: ST.filter(s => s.rain).length, show_nodata: true, poll_sec: 120, alerts: [], center_note: null, interval_min: 15, live };
     // ฝนราย 15 นาที 24 ชม. ล่าสุด (96 ช่อง) ทุกสถานีให้สิ้นสุดเวลาเดียวกัน
@@ -200,7 +217,7 @@ const PHANGNGA = (() => {
       r15.push({ code: s.code, name: s.name, subbasin: s.subbasin, basin: BASIN, v }); });
     tl.filter(s => s.rain).forEach(s => { const v = Array(n).fill(null); s._rain.forEach(([t, val]) => { const j = Math.round((t - t0) / STEP); if (j >= 0 && j < n) v[j] = val; });
       r15.push({ code: s.code, name: s.name, subbasin: s.subbasin, basin: BASIN, v }); });
-    return { meta, stations: out, basins: [{ name: BASIN, subbasins: subs, counts: bc }], rain15: { generated_at: raw.at, end, step: STEP, n, stations: r15 }, by };
+    return { meta, stations: out, basins: [{ name: BASIN, subbasins: subs, counts: bc }], rain15: { generated_at: raw.at, end, step: STEP, n, stations: r15 }, by, cams };
   }
   async function series(code) {
     const s = DATA.by[code]; if (!s) throw new Error('no station');
@@ -230,30 +247,50 @@ const PHANGNGA = (() => {
     L.polygon(G.province, { pane: 'area', color: '#0b62a4', weight: 2.2, fillColor: '#0b62a4', fillOpacity: 0.04, interactive: false }).addTo(map);
   }
 
+  // ------------------------------------------------------------ กล้อง CCTV
+  const camErr = "this.closest('.cam').classList.add('err')";
+  const camCard = c => `<figure class="cam"><a href="${esc(c.url)}" target="_blank" rel="noopener" title="เปิดภาพขนาดเต็ม"><img src="${esc(c.url)}" alt="ภาพจากกล้อง CCTV ${esc(c.code)} ${esc(c.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="${camErr}"><span class="camx">โหลดภาพไม่ได้ในขณะนี้</span></a>
+    <figcaption><b>${esc(c.code)}</b> ${esc(c.name)}<div class="sub">อ.${esc(c.district || '')} · เวลาภาพในระบบ ${tShort(c.t)}</div>${c.at.length ? `<div class="sub">ดูข้อมูลน้ำ: ${c.at.map(x => `<a href="#/station/${encodeURIComponent(x)}">${esc(x)}</a>`).join(' · ')}</div>` : ''}</figcaption></figure>`;
+  const camOff = c => `<li><b>${esc(c.code)}</b> ${esc(c.name)} · ${c.t ? 'ภาพล่าสุดในระบบ ' + tFull(c.t) : 'ยังไม่มีภาพในระบบ'}</li>`;
+  function cctvPanel(s) {
+    const cs = s.cams || []; if (!cs.length) return '';
+    const on = cs.filter(c => c.live), off = cs.filter(c => !c.live);
+    return `<div class="panel" style="margin-bottom:14px"><h3>ภาพจากกล้อง CCTV</h3>${on.length ? `<div class="cams one">${on.map(camCard).join('')}</div>` : ''}${off.length ? `<p class="muted small">ไม่มีภาพใหม่ใน 24 ชม. ล่าสุด จึงไม่แสดงภาพ</p><ul class="camoff">${off.map(camOff).join('')}</ul>` : ''}</div>`;
+  }
+  function cctvPage() {
+    const cs = (DATA && DATA.cams) || [], on = cs.filter(c => c.live), off = cs.filter(c => !c.live);
+    $('#view').innerHTML = pageHead('กล้อง CCTV', 'ภาพนิ่งล่าสุดจากกล้องที่สถานีโทรมาตร คลิกที่ภาพเพื่อดูขนาดเต็ม') +
+      (on.length ? `<div class="cams">${on.map(camCard).join('')}</div>` : `<div class="empty">${cs.length ? 'ไม่มีกล้องที่มีภาพใหม่ใน 24 ชม. ล่าสุด' : 'ยังไม่มีข้อมูลกล้องจากระบบ telerid'}</div>`) +
+      (off.length ? `<div class="panel" style="margin-top:14px"><h3>กล้องที่ไม่มีภาพใหม่ใน 24 ชม. ล่าสุด</h3><p class="muted small">ไม่แสดงภาพเก่า เพื่อไม่ให้เข้าใจผิดว่าเป็นสภาพปัจจุบัน ภาพจะกลับมาแสดงเองเมื่อมีภาพใหม่เข้ามา</p><ul class="camoff">${off.map(camOff).join('')}</ul></div>` : '') +
+      `<p class="muted small">แหล่งภาพ: ระบบโทรมาตร กรมชลประทาน (telerid) · เวลาที่แน่นอนของภาพดูได้จากตัวเลขบนภาพ</p>`;
+  }
+
   // ------------------------------------------------------------ หน้าคำอธิบาย (เขียนแยก 2 ภาษา)
   function about() {
     const en = LANG === 'en', tel = 'https://telerid.rid.go.th/', wmu = 'https://hydro8rid.github.io/Water-Monitoring/';
     const th = `<div class="panel about">
-    <h2>เกี่ยวกับเว็บไซต์</h2><p>เว็บไซต์ของโครงการชลประทานพังงา กรมชลประทาน แสดงระดับน้ำ ปริมาณน้ำ และฝนจากสถานีโทรมาตรที่ตั้งอยู่ในจังหวัดพังงา</p>
+    <h2>เกี่ยวกับเว็บไซต์</h2><p>เว็บไซต์ของโครงการชลประทานพังงา และศูนย์อุทกวิทยาชลประทานภาคใต้ สำนักบริหารจัดการน้ำและอุทกวิทยา กรมชลประทาน แสดงระดับน้ำ ปริมาณน้ำ และฝนจากสถานีโทรมาตรที่ตั้งอยู่ในจังหวัดพังงา</p>
     <h2>แหล่งข้อมูล</h2><p>• สถานีรหัส X: ระดับน้ำ ปริมาณน้ำ ฝน ย้อนหลัง 15 วัน จากชุดข้อมูลของ <a href="${wmu}" target="_blank" rel="noopener">Water-Monitoring</a> ศูนย์อุทกวิทยาชลประทานภาคใต้ เลือกทุกสถานีที่ระบุจังหวัดพังงา<br>
     • สถานีโทรมาตรอื่น: ระดับน้ำและฝนราย 15 นาทีย้อนหลังประมาณ 7 วัน จาก <a href="${tel}" target="_blank" rel="noopener">ระบบโทรมาตร กรมชลประทาน (telerid.rid.go.th)</a> เลือกทุกสถานีที่ระบบระบุจังหวัดพังงา ดึงจากเบราว์เซอร์โดยตรงทุกประมาณ 10 นาที ถ้ารหัสสถานีซ้ำกันใช้ชุด Water-Monitoring<br>
+    • ภาพกล้อง CCTV: ภาพนิ่งจากระบบ telerid แสดงในสถานีที่ตรงกันและสถานีที่อยู่จุดเดียวกัน (ห่างกันไม่เกิน 300 ม.) เฉพาะภาพที่เวลาในระบบไม่เกิน 24 ชม.<br>
     • เว็บนี้ไม่ได้รวมสถานีของหน่วยงานอื่นที่ไม่อยู่ในสองระบบข้างต้น<br>
     • ขอบเขตจังหวัดและอำเภอจาก <a href="https://github.com/chingchai/OpenGISData-Thailand" target="_blank" rel="noopener">OpenGISData-Thailand</a> (CC BY 4.0) ลดรายละเอียดเส้นเพื่อแสดงผล · ภาพเรดาร์ฝนจาก <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a></p>
     <h2>สถานะระดับน้ำ</h2><p><span class="badge normal"><i>✓</i>ปกติ</span> ต่ำกว่าเกณฑ์เฝ้าระวัง · <span class="badge watch"><i>●</i>เฝ้าระวัง</span> ถึงเกณฑ์สีเหลือง · <span class="badge flood"><i>▲</i>ล้นตลิ่ง</span> ถึงเกณฑ์สีแดง<br>
     สถานี X: เกณฑ์สีเหลือง = ระดับเฝ้าระวัง, เกณฑ์สีแดง = ระดับตลิ่ง ตามชุดข้อมูล Water-Monitoring · สถานีโทรมาตรอื่น: เกณฑ์สีเหลือง = ค่าเกณฑ์เตือนภัย (warning) และเกณฑ์สีแดง = ค่าเกณฑ์วิกฤต (critical) ที่ตั้งไว้ในระบบ telerid ซึ่งไม่จำเป็นต้องเท่ากับระดับตลิ่ง จึงไม่แสดงค่า "เทียบตลิ่ง" ให้สถานีกลุ่มนี้</p>
-    <h2>แนวโน้ม</h2><p>สถานีจาก telerid: เปรียบเทียบระดับน้ำล่าสุดกับ 1 ชม. ก่อนหน้า เปลี่ยนไม่เกิน ±2 ซม. = ทรงตัว (ตั้งค่าให้ใกล้เคียงกับที่พบในข้อมูลของ Water-Monitoring) · ข้อมูลเก่ากว่า 3 ชม. = ไม่เป็นปัจจุบัน · สถานีหรือตัววัด (ระดับน้ำ/ฝน) ที่ไม่มีข้อมูลเข้ามาใน 24 ชม. ล่าสุด จะแสดงสถานะขาดการติดต่อ</p>
+    <h2>แนวโน้ม</h2><p>สถานีจาก telerid: เปรียบเทียบระดับน้ำล่าสุดกับ 1 ชม. ก่อนหน้า เปลี่ยนไม่เกิน ±2 ซม. = ทรงตัว (ตั้งค่าให้ใกล้เคียงกับที่พบในข้อมูลของ Water-Monitoring) · ข้อมูลเก่ากว่า 3 ชม. = ไม่เป็นปัจจุบัน · สถานีหรือตัววัด (ระดับน้ำ/ฝน) ที่ไม่มีข้อมูลเข้ามาใน 24 ชม. ล่าสุด จะแสดงสถานะขาดการติดต่อ ยกเว้นสถานีที่ซ้ำจุดกัน (ห่างกันไม่เกิน 300 ม.) จะซ่อนตัวที่ไม่มีข้อมูล และกลับมาแสดงเองเมื่อมีข้อมูล</p>
     <h2>การกรองค่าผิดปกติ</h2><p>ค่าจากโทรมาตร telerid ผ่านการกรองอัตโนมัติก่อนแสดง: ระดับน้ำที่เปลี่ยนเกิน 0.5 ม. ภายใน 15 นาทีเทียบกับค่าก่อนหน้า (เช่น กระโดดขึ้นแล้วกลับทันที) จะไม่แสดง ถ้าระดับใหม่คงที่ต่อเนื่อง 1 ชม. ถือเป็นค่าจริง · ฝนเกิน 60 มม. ใน 15 นาทีจะไม่แสดง · หน้าสถานีจะบอกจำนวนค่าที่ถูกกรอง · สถานี X ใช้ค่าที่ผ่านการตรวจของ Water-Monitoring</p>
     <h2>ฝน</h2><p>ฝนรายวันนับตามวันปฏิทิน 00:00–24:00 น. (ระบบ telerid เองสรุปฝนรายวันช่วง 07:00–07:00 น. ตัวเลขจึงอาจต่างจากหน้า telerid) · สีปริมาณฝน 24 ชม. ตามเกณฑ์กรมอุตุนิยมวิทยา: <span class="rc c1">0.1–10.0</span> เล็กน้อย <span class="rc c2">10.1–35.0</span> ปานกลาง <span class="rc c3">35.1–90.0</span> หนัก <span class="rc c4">≥ 90.1</span> หนักมาก · สีความเข้มฝนใช้ชุดสี Universal Blue ของ RainViewer ชุดเดียวกับภาพเรดาร์</p>
     <h2>เวลา</h2><p>เวลาทั้งหมดเป็นเวลาประเทศไทย ข้อมูลล่าสุด ${tFull(META.data_time)} · ปรับปรุงชุดข้อมูล ${tFull(META.generated_at)}</p></div>`;
     const enH = `<div class="panel about">
-    <h2>About this website</h2><p>Website of the Phang Nga Irrigation Project, Royal Irrigation Department, showing water level, discharge and rainfall from telemetry stations located in Phang Nga Province.</p>
+    <h2>About this website</h2><p>Website of the Phang Nga Irrigation Project and the Southern Region Irrigation Hydrology Center, Bureau of Water Management and Hydrology, Royal Irrigation Department, showing water level, discharge and rainfall from telemetry stations located in Phang Nga Province.</p>
     <h2>Data sources</h2><p>• X stations: water level, discharge and rainfall for the last 15 days from the <a href="${wmu}" target="_blank" rel="noopener">Water-Monitoring</a> dataset of the Southern Region Irrigation Hydrology Center, taking every station listed in Phang Nga Province.<br>
     • Other telemetry stations: 15-minute water level and rainfall for about the last 7 days from the <a href="${tel}" target="_blank" rel="noopener">RID telemetry system (telerid.rid.go.th)</a>, taking every station the system lists in Phang Nga Province, read directly by the browser about every 10 minutes. Where a station code appears in both, the Water-Monitoring data are used.<br>
+    • CCTV: still images from telerid, shown at the matching station and at stations in the same place (within 300 m), only when the image time in the system is within 24 h.<br>
     • Stations of other agencies that are in neither system are not included.<br>
     • Province and district boundaries from <a href="https://github.com/chingchai/OpenGISData-Thailand" target="_blank" rel="noopener">OpenGISData-Thailand</a> (CC BY 4.0), simplified for display · Rain radar imagery from <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a>.</p>
     <h2>Water level status</h2><p><span class="badge normal"><i>✓</i>Normal</span> below the watch level · <span class="badge watch"><i>●</i>Watch</span> at or above the yellow threshold · <span class="badge flood"><i>▲</i>Overflow</span> at or above the red threshold<br>
     X stations: yellow = watch level, red = bank level, from the Water-Monitoring dataset · Other telemetry stations: yellow = the warning value and red = the critical value set in the telerid system. These are not necessarily the bank level, so no "vs. bank" value is shown for these stations.</p>
-    <h2>Trend</h2><p>Telerid stations: latest water level compared with 1 hour earlier; a change within ±2 cm is shown as steady (set close to what is observed in the Water-Monitoring data) · Data older than 3 h = not current · Stations or sensors (water level/rain) with no data in the last 24 hours are marked as lost contact.</p>
+    <h2>Trend</h2><p>Telerid stations: latest water level compared with 1 hour earlier; a change within ±2 cm is shown as steady (set close to what is observed in the Water-Monitoring data) · Data older than 3 h = not current · Stations or sensors (water level/rain) with no data in the last 24 hours are marked as lost contact, except at overlapping stations (within 300 m of each other), where the one without data is hidden until data arrive again.</p>
     <h2>Outlier filtering</h2><p>Telerid values are filtered automatically before display: a water level change of more than 0.5 m within 15 minutes from the previous value (e.g. a spike that jumps and returns) is hidden; if the new level stays steady for 1 hour it is accepted as real · Rainfall over 60 mm in 15 minutes is hidden · The station page shows how many values were filtered · X stations use the quality-checked values of Water-Monitoring.</p>
     <h2>Rainfall</h2><p>Daily rainfall uses calendar days 00:00–24:00 (the telerid site itself sums daily rain 07:00–07:00, so figures may differ from telerid) · 24-hour rainfall colours follow the Thai Meteorological Department classes: <span class="rc c1">0.1–10.0</span> light <span class="rc c2">10.1–35.0</span> moderate <span class="rc c3">35.1–90.0</span> heavy <span class="rc c4">≥ 90.1</span> very heavy · Rain intensity colours use RainViewer's Universal Blue scheme, the same as the radar layer.</p>
     <h2>Time</h2><p>All times are Thailand time (UTC+7). Latest data ${tFull(META.data_time)} · Dataset updated ${tFull(META.generated_at)}</p></div>`;
@@ -294,5 +331,5 @@ const PHANGNGA = (() => {
     t.observe(document.querySelector('title'), { childList: true, characterData: true, subtree: true }); document.title = tr(document.title);
   }
   const district = d => LANG === 'en' ? (AMP_EN[d] || d) : d;
-  return { get, overlay, about, i18nStart, tr, district, get data() { return DATA; }, get raw() { return RAW; } };
+  return { get, overlay, cctvPanel, cctvPage, about, i18nStart, tr, district, get data() { return DATA; }, get raw() { return RAW; } };
 })();

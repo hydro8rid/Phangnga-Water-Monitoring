@@ -322,7 +322,7 @@ a.mi:hover{text-decoration:underline}.ms{color:#d7b9b3}
   body{padding-bottom:84px}
   .dock{display:flex;position:fixed;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);gap:2px;padding:6px;background:rgba(255,255,255,.92);
     -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:20px;box-shadow:0 8px 28px rgba(16,40,60,.16);z-index:1100;max-width:calc(100% - 16px)}
-  .dock a{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:54px;padding:6px 2px;border-radius:13px;color:var(--ink2);text-decoration:none;font-size:11px;transition:transform .2s,background .2s}
+  .dock a{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:47px;padding:6px 2px;border-radius:13px;color:var(--ink2);text-decoration:none;font-size:11px;transition:transform .2s,background .2s}
   .dock a.on{color:var(--brand);background:#e6f2fb;font-weight:700}.dock a:active{transform:scale(.94)}
   .dock svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 }
@@ -345,3 +345,9 @@ a.mi:hover{text-decoration:underline}.ms{color:#d7b9b3}
 .mlbl.off { color: #4a5560; }
 .spill.off{color:#fff}.spill.off.stale{background:#4f6d8a}.spill.off.lost{background:#3f4650}.spill.off.maint{background:#7c3aed}
 .mi.ok b{color:#1b7a3a}.mi.sum b{color:#3a4a5a}
+
+/* กล้อง CCTV */
+.cams{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:14px}.cams.one{grid-template-columns:minmax(0,720px)}
+.cam{margin:0;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}.cam a{color:inherit}.cam>a{display:block;background:#0f1b26;aspect-ratio:16/9;position:relative}
+.cam img{display:block;width:100%;height:100%;object-fit:contain}.camx{display:none;position:absolute;inset:0;align-items:center;justify-content:center;color:#fff;font-size:14px}
+.cam.err img{display:none}.cam.err .camx{display:flex}.cam figcaption{padding:10px 12px;font-size:14px}.cam figcaption a{color:var(--brand)}.camoff{margin:6px 0 0;padding-left:20px;font-size:14px;line-height:1.8}

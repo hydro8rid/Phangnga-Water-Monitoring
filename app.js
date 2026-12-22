@@ -31,6 +31,7 @@ const iclass = r => r == null ? 'na' : r <= 0 ? 'i0' : IBINS.find(b => r < b[0])
 const iname = r => r == null ? 'ไม่มีข้อมูล' : r <= 0 ? 'ไม่มีฝน' : IBINS.find(b => r < b[0])[2];
 // ไอคอนหัวหน้า (เส้นเดียว ใช้สีจาก CSS) แยกตามหน้า
 const PICON = {
+  cctv: '<path d="M3 7.5 17 4l1.6 5.6L5 13.2Z"/><path d="m18.2 7.6 2.8-.7.8 2.9-2.8.7"/><path d="M8 12.6V17H3"/><path d="M3 14.5v5"/>',
   home: '<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>',
   map: '<path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/>',
   basins: '<path d="M3 8c2.2 0 2.2-2 4.5-2S9.8 8 12 8s2.3-2 4.5-2S18.8 8 21 8M3 13c2.2 0 2.2-2 4.5-2s2.3 2 4.5 2 2.3-2 4.5-2 2.3 2 4.5 2M3 18c2.2 0 2.2-2 4.5-2s2.3 2 4.5 2 2.3-2 4.5-2 2.3 2 4.5 2"/>',
@@ -82,7 +83,7 @@ async function load() {
 }
 
 // ---------------------------------------------------------------- router
-const ROUTES = { '': home, map: mapPage, basins, stations, rain, station, compare, about };
+const ROUTES = { '': home, map: mapPage, basins, stations, rain, station, compare, cctv: () => PHANGNGA.cctvPage(), about };
 function route(auto = false) {
   const [name, arg] = location.hash.replace(/^#\/?/, '').split('?')[0].split('/');
   document.querySelectorAll('#tabs a').forEach(a => a.classList.toggle('on', a.dataset.r === (name || 'home') || (name === 'station' && a.dataset.r === 'stations')));
@@ -97,7 +98,7 @@ function route(auto = false) {
 window.addEventListener('hashchange', () => route());
 // แถบเมนูลอยด้านล่างบนมือถือ (Dock) และแถบบอกตำแหน่งการอ่าน (Scroll Progress)
 (function chrome() {
-  const DK = [['home', '#/', 'ภาพรวม'], ['map', '#/map', 'แผนที่'], ['stations', '#/stations', 'ระดับน้ำ'], ['rain', '#/rain', 'ฝน'], ['compare', '#/compare', 'กราฟ'], ['about', '#/about', 'คำอธิบาย']];
+  const DK = [['home', '#/', 'ภาพรวม'], ['map', '#/map', 'แผนที่'], ['stations', '#/stations', 'ระดับน้ำ'], ['rain', '#/rain', 'ฝน'], ['compare', '#/compare', 'กราฟ'], ['cctv', '#/cctv', 'CCTV'], ['about', '#/about', 'คำอธิบาย']];
   const d = document.createElement('nav'); d.className = 'dock'; d.setAttribute('aria-label', 'เมนูหลัก');
   d.innerHTML = DK.map(([k, h, t]) => `<a href="${h}" data-r="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${PICON[k]}</svg>${t}</a>`).join('');
   document.body.append(d);
@@ -633,7 +634,7 @@ async function station(code) {
    ${s.rain ? `<div class="fact"><div class="k">ฝน 24 ชม.</div><div class="v">${nf(s.rain.r24h, 1)} <small style="font-size:13px">มม.</small></div><div class="s">${rainName(s.rain.r24h)} · 1 ชม. ${nf(s.rain.r1h, 1)} · ตั้งแต่ 00:00 ${nf(s.rain.r00, 1)}</div></div>` : ''}
    ${s.warn_time_h ? `<div class="fact"><div class="k">ระยะเวลาเตือนภัย</div><div class="v">${esc(s.warn_time_h)} <small style="font-size:13px">ชม.</small></div><div class="s">ตามแนวทางการเฝ้าระวังฯ</div></div>` : ''}
   </div>
-  ${stInfo(s)}
+  ${stInfo(s)}${PHANGNGA.cctvPanel(s)}
   <div class="panel"><div class="filters" style="justify-content:space-between"><div class="seg" id="rg">${RANGES().map(d => `<button data-d="${d}" class="${STATE.range === d ? 'on' : ''}">${d} วัน</button>`).join('')}</div>${s.has_wl ? `<label class="small chk" title="ขยายแกนกราฟให้เห็นเส้นระดับตลิ่ง/เฝ้าระวัง และเส้นความจุลำน้ำเสมอ"><input type="checkbox" id="thrChk" ${STATE.showThr !== false ? 'checked' : ''}> แสดงเส้นตลิ่งและความจุลำน้ำ</label>` : ''}
    <span>${s.has_wl && ST.filter(x => x.has_wl && x.subbasin === s.subbasin).length >= 2 ? `<a class="btn" href="#/compare/${encodeURIComponent(s.subbasin)}?with=${encodeURIComponent(s.code)}">เปรียบเทียบกับสถานีในกลุ่มเดียวกัน</a> ` : ''}<button class="btn" id="png" title="บันทึกกราฟทั้งหมดของสถานีนี้เป็นภาพ PNG">บันทึกภาพกราฟ</button> <button class="btn" id="csv">ดาวน์โหลด CSV</button></span></div><div id="charts"><div class="empty">กำลังโหลดกราฟ…</div></div></div>
   <p class="muted small" id="srcNote">แหล่งข้อมูล: ${[s.has_wl ? `ระดับน้ำจาก ${esc(s.wl_src)}` : '', s.q_source === 'hydroflow' ? 'ปริมาณน้ำวัดจาก HydroFlow' : s.rating ? `ปริมาณน้ำคำนวณจากตาราง Rating ${esc(s.rating.rname || '')}${s.rating.label ? ' (' + esc(s.rating.label) + ')' : ''}` : '', s.rain ? `ฝนจาก ${esc(s.rain_src)}` : ''].filter(Boolean).join(' · ') || '–'}</p>
